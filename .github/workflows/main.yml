@@ -21,15 +21,10 @@ jobs:
             -e 's/net\.minecraft\.world\.item\.ArmorMaterials;/net.minecraft.world.item.equipment.ArmorMaterials;/g' \
             -e 's/net\.minecraft\.world\.item\.ArmorMaterial;/net.minecraft.world.item.equipment.ArmorMaterial;/g' \
             -e 's/Holder<ArmorMaterial>/ArmorMaterial/g' \
-            -e 's/import net\.minecraft\.world\.entity\.LivingEntity;/import net.minecraft.client.renderer.entity.state.HumanoidRenderState;\nimport net.minecraft.world.entity.LivingEntity;/g' \
-            -e 's/<T extends LivingEntity>/<S extends HumanoidRenderState>/g' \
-            -e 's/@Nullable T livingEntity/@Nullable S renderState/g' \
-            -e 's/(T livingEntity/(S renderState/g' \
+            -e 's/<T extends LivingEntity>/<T extends LivingEntity, S extends net.minecraft.client.renderer.entity.state.HumanoidRenderState>/g' \
             -e 's/HumanoidModel<T>/HumanoidModel<S>/g' \
-            -e 's/import software\.bernie\.geckolib\.model\.GeoModel;/import org.jetbrains.annotations.Nullable;\nimport software.bernie.geckolib.model.GeoModel;\nimport software.bernie.geckolib.renderer.GeoRenderer;/g' \
-            -e 's/getModelResource(SovietMedalItem animatable)/getModelResource(SovietMedalItem animatable, @Nullable GeoRenderer<SovietMedalItem> renderer)/g' \
-            -e 's/getTextureResource(SovietMedalItem animatable)/getTextureResource(SovietMedalItem animatable, @Nullable GeoRenderer<SovietMedalItem> renderer)/g' {} +
-          head -n 100 src/main/java/com/sovietmedals/**/*.java || true
+            -e 's/getModelResource(SovietMedalItem animatable)/getModelResource(SovietMedalItem animatable, @org.jetbrains.annotations.Nullable software.bernie.geckolib.renderer.GeoRenderer<SovietMedalItem> renderer)/g' \
+            -e 's/getTextureResource(SovietMedalItem animatable)/getTextureResource(SovietMedalItem animatable, @org.jetbrains.annotations.Nullable software.bernie.geckolib.renderer.GeoRenderer<SovietMedalItem> renderer)/g' {} +
           GECKO_VER=$(curl -sL https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/software/bernie/geckolib/geckolib-fabric-1.21.4/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+(?=</version>)' | tail -n 1)
           if [ -n "$GECKO_VER" ]; then
             sed -i "s/4\.7\.[0-9.+]*/$GECKO_VER/g" build.gradle gradle.properties 2>/dev/null || true
