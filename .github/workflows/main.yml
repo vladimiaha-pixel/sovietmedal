@@ -1,4 +1,4 @@
-name: Build Mod JAR
+name: Build Mod JAR (1.21.11)
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -12,26 +12,30 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12'
-      - name: Fix project path, settings, GeckoLib and 1.21.4 API
+      - name: Upgrade project to Minecraft 1.21.11 and fix APIs
         run: |
           if [ -d "soviet_medals_mod_v3" ]; then
             cp -r soviet_medals_mod_v3/* .
           fi
-          find src/main/java -name "*.java" -exec sed -i \
-            -e 's/net\.minecraft\.world\.item\.ArmorMaterials;/net.minecraft.world.item.equipment.ArmorMaterials;/g' \
-            -e 's/net\.minecraft\.world\.item\.ArmorMaterial;/net.minecraft.world.item.equipment.ArmorMaterial;/g' \
-            -e 's/Holder<ArmorMaterial>/ArmorMaterial/g' \
-            -e 's/<T extends LivingEntity>/<T extends LivingEntity, S extends net.minecraft.client.renderer.entity.state.HumanoidRenderState>/g' \
-            -e 's/HumanoidModel<T>/HumanoidModel<S>/g' \
-            -e 's/getModelResource(SovietMedalItem animatable)/getModelResource(SovietMedalItem animatable, @org.jetbrains.annotations.Nullable software.bernie.geckolib.renderer.GeoRenderer<SovietMedalItem> renderer)/g' \
-            -e 's/getTextureResource(SovietMedalItem animatable)/getTextureResource(SovietMedalItem animatable, @org.jetbrains.annotations.Nullable software.bernie.geckolib.renderer.GeoRenderer<SovietMedalItem> renderer)/g' {} +
-          GECKO_VER=$(curl -sL https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/software/bernie/geckolib/geckolib-fabric-1.21.4/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+(?=</version>)' | tail -n 1)
-          if [ -n "$GECKO_VER" ]; then
-            sed -i "s/4\.7\.[0-9.+]*/$GECKO_VER/g" build.gradle gradle.properties 2>/dev/null || true
-          else
-            MODRINTH_VER=$(curl -sL 'https://api.modrinth.com/v2/project/geckolib/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%221.21.4%22%5D' | grep -oP '"version_number"\s*:\s*"\K[^"]+' | head -n 1)
-            sed -i "s/software\.bernie\.geckolib:geckolib-fabric-1\.21\.4:[^\"']*/maven.modrinth:geckolib:$MODRINTH_VER/g" build.gradle 2>/dev/null || true
-          fi
+
+          # 1. Lấy phiên bản mới nhất cho Minecraft 1.21.11
+          MC_VER="1.21.11"
+          LOADER_VER=$(curl -sL "https://meta.fabricmc.net/v2/versions/loader" | grep -oP '"version"\s*:\s*"\K[^"]+' | head -n 1)
+          FAPI_VER=$(curl -sL "https://api.modrinth.com/v2/project/fabric-api/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${MC_VER}%22%5D" | grep -oP '"version_number"\s*:\s*"\K[^"]+' | head -n 1)
+          GECKO_VER=$(curl -sL "https://api.modrinth.com/v2/project/geckolib/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${MC_VER}%22%5D" | grep -oP '"version_number"\s*:\s*"\K[^"]+' | head -n 1)
+
+          echo "Detected versions -> MC: $MC_VER | Loader: $LOADER_VER | FAPI: $FAPI_VER | GeckoLib: $GECKO_VER"
+
+          # 2. Cập nhật gradle.properties lên 1.21.11
+          sed -i "s/^minecraft_version=.*/minecraft_version=${MC_VER}/g" gradle.properties 2>/dev/null || true
+          [ -n "$LOADER_VER" ] && sed -i "s/^loader_version=.*/loader_version=${LOADER_VER}/g" gradle.properties 2>/dev/null || true
+          [ -n "$FAPI_VER" ] && sed -i "s/^fabric_version=.*/fabric_version=${FAPI_VER}/g" gradle.properties 2>/dev/null || true
+          [ -n "$GECKO_VER" ] && sed -i "s/^geckolib_version=.*/geckolib_version=${GECKO_VER}/g" gradle.properties 2>/dev/null || true
+
+          # 3. Cập nhật fabric.mod.json lên 1.21.11
+          find src/main/resources -name "fabric.mod.json" -exec sed -i "s/1\.21\.[0-9]*/${MC_VER}/g" {} +
+
+          # 4. Cập nhật build.gradle & settings.gradle dùng Modrinth Maven ổn định cho 1.21.11
           cat << 'EOF' > settings.gradle
           pluginManagement {
               repositories {
@@ -44,17 +48,17 @@ jobs:
               }
           }
           EOF
+
+          if [ -n "$GECKO_VER" ]; then
+            sed -i "s/software\.bernie\.geckolib:geckolib-fabric-[^\"']*/maven.modrinth:geckolib:${GECKO_VER}/g" build.gradle 2>/dev/null || true
+          fi
+          if [ -n "$FAPI_VER" ]; then
+            sed -i "s/net\.fabricmc\.fabric-api:fabric-api:[^\"']*/maven.modrinth:fabric-api:${FAPI_VER}/g" build.gradle 2>/dev/null || true
+          fi
+
           cat << 'EOF' >> build.gradle
 
           repositories {
-              exclusiveContent {
-                  forRepository {
-                      maven { url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
-                  }
-                  filter {
-                      includeGroup "software.bernie.geckolib"
-                  }
-              }
               exclusiveContent {
                   forRepository {
                       maven { url = 'https://api.modrinth.com/maven' }
@@ -63,11 +67,33 @@ jobs:
                       includeGroup "maven.modrinth"
                   }
               }
+              exclusiveContent {
+                  forRepository {
+                      maven { url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
+                  }
+                  filter {
+                      includeGroup "software.bernie.geckolib"
+                  }
+              }
           }
           EOF
+
+          # 5. Tự động vá các class Java sang chuẩn API 1.21.11
+          find src/main/java -name "*.java" -exec sed -i \
+            -e 's/net\.minecraft\.world\.item\.ArmorMaterials;/net.minecraft.world.item.equipment.ArmorMaterials;/g' \
+            -e 's/net\.minecraft\.world\.item\.ArmorMaterial;/net.minecraft.world.item.equipment.ArmorMaterial;/g' \
+            -e 's/Holder<ArmorMaterial>/ArmorMaterial/g' \
+            -e 's/<T extends LivingEntity>/<T extends LivingEntity, S extends net.minecraft.client.renderer.entity.state.HumanoidRenderState>/g' \
+            -e 's/HumanoidModel<T>/HumanoidModel<S>/g' \
+            -e 's/getModelResource(SovietMedalItem animatable)/getModelResource(SovietMedalItem animatable, @org.jetbrains.annotations.Nullable software.bernie.geckolib.renderer.GeoRenderer<SovietMedalItem> renderer)/g' \
+            -e 's/getTextureResource(SovietMedalItem animatable)/getTextureResource(SovietMedalItem animatable, @org.jetbrains.annotations.Nullable software.bernie.geckolib.renderer.GeoRenderer<SovietMedalItem> renderer)/g' {} +
+
+          # In nội dung các file Java chính ra log để kiểm tra nếu cần
+          head -n 120 src/main/java/com/sovietmedals/**/*.java 2>/dev/null || true
+
       - name: Build Mod JAR
         run: gradle build
       - uses: actions/upload-artifact@v4
         with:
-          name: SovietMedals3D-1K-JAR
+          name: SovietMedals3D-1.21.11-JAR
           path: build/libs/*-3.0.0.jar
