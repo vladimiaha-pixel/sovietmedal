@@ -1,41 +1,48 @@
-name: Build Mod JAR (1.21.11)
+name: Build Soviet Medals 3D (Minecraft 1.21.11)
 on: [push, workflow_dispatch]
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.12'
-      - name: Upgrade project to Minecraft 1.21.11 and fix APIs
+          gradle-version: '8.14.2'
+
+      - name: Configure and Rewrite Mod for Minecraft 1.21.11
         run: |
           if [ -d "soviet_medals_mod_v3" ]; then
             cp -r soviet_medals_mod_v3/* .
           fi
 
-          # 1. Lấy phiên bản mới nhất cho Minecraft 1.21.11
+          # 1. Lấy tự động phiên bản mới nhất tương thích 1.21.11
           MC_VER="1.21.11"
-          LOADER_VER=$(curl -sL "https://meta.fabricmc.net/v2/versions/loader" | grep -oP '"version"\s*:\s*"\K[^"]+' | head -n 1)
-          FAPI_VER=$(curl -sL "https://api.modrinth.com/v2/project/fabric-api/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${MC_VER}%22%5D" | grep -oP '"version_number"\s*:\s*"\K[^"]+' | head -n 1)
-          GECKO_VER=$(curl -sL "https://api.modrinth.com/v2/project/geckolib/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${MC_VER}%22%5D" | grep -oP '"version_number"\s*:\s*"\K[^"]+' | head -n 1)
+          LOADER_VER=$(curl -sL "https://meta.fabricmc.net/v2/versions/loader" | python3 -c "import sys, json; print(json.load(sys.stdin)[0]['version'])")
+          FAPI_VER=$(curl -sL "https://api.modrinth.com/v2/project/fabric-api/version?loaders=\%5B\%22fabric\%22\%5D&game_versions=\%5B\%22${MC_VER}%22%5D" | python3 -c "import sys, json; print(json.load(sys.stdin)[0]['version_number'])")
+          GECKO_VER=$(curl -sL "https://api.modrinth.com/v2/project/geckolib/version?loaders=\%5B\%22fabric\%22\%5D&game_versions=\%5B\%22${MC_VER}%22%5D" | python3 -c "import sys, json; print(json.load(sys.stdin)[0]['version_number'])")
 
-          echo "Detected versions -> MC: $MC_VER | Loader: $LOADER_VER | FAPI: $FAPI_VER | GeckoLib: $GECKO_VER"
+          echo "Resolved 1.21.11 versions -> Loader: $LOADER_VER | FAPI: $FAPI_VER \vert{} GeckoLib:$GECKO_VER"
 
-          # 2. Cập nhật gradle.properties lên 1.21.11
-          sed -i "s/^minecraft_version=.*/minecraft_version=${MC_VER}/g" gradle.properties 2>/dev/null || true
-          [ -n "$LOADER_VER" ] && sed -i "s/^loader_version=.*/loader_version=${LOADER_VER}/g" gradle.properties 2>/dev/null || true
-          [ -n "$FAPI_VER" ] && sed -i "s/^fabric_version=.*/fabric_version=${FAPI_VER}/g" gradle.properties 2>/dev/null || true
-          [ -n "$GECKO_VER" ] && sed -i "s/^geckolib_version=.*/geckolib_version=${GECKO_VER}/g" gradle.properties 2>/dev/null || true
+          # 2. Ghi sạch gradle.properties
+          cat << EOF > gradle.properties
+          org.gradle.jvmargs=-Xmx3G
+          minecraft_version=${MC_VER}
+          loader_version=${LOADER_VER}
+          fabric_version=${FAPI_VER}
+          geckolib_version=${GECKO_VER}
+          mod_version=3.0.0
+          maven_group=com.sovietmedals
+          archives_base_name=sovietmedals-3d-1k
+          EOF
 
-          # 3. Cập nhật fabric.mod.json lên 1.21.11
-          find src/main/resources -name "fabric.mod.json" -exec sed -i "s/1\.21\.[0-9]*/${MC_VER}/g" {} +
-
-          # 4. Cập nhật build.gradle & settings.gradle dùng Modrinth Maven ổn định cho 1.21.11
+          # 3. Ghi sạch settings.gradle & build.gradle với fabric-loom 1.14-SNAPSHOT (hỗ trợ 1.21.11)
           cat << 'EOF' > settings.gradle
           pluginManagement {
               repositories {
@@ -49,14 +56,18 @@ jobs:
           }
           EOF
 
-          if [ -n "$GECKO_VER" ]; then
-            sed -i "s/software\.bernie\.geckolib:geckolib-fabric-[^\"']*/maven.modrinth:geckolib:${GECKO_VER}/g" build.gradle 2>/dev/null || true
-          fi
-          if [ -n "$FAPI_VER" ]; then
-            sed -i "s/net\.fabricmc\.fabric-api:fabric-api:[^\"']*/maven.modrinth:fabric-api:${FAPI_VER}/g" build.gradle 2>/dev/null || true
-          fi
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'fabric-loom' version '1.14-SNAPSHOT'
+              id 'maven-publish'
+          }
 
-          cat << 'EOF' >> build.gradle
+          version = project.mod_version
+          group = project.maven_group
+
+          base {
+              archivesName = project.archives_base_name
+          }
 
           repositories {
               exclusiveContent {
@@ -76,24 +87,48 @@ jobs:
                   }
               }
           }
+
+          dependencies {
+              minecraft "com.mojang:minecraft:${project.minecraft_version}"
+              mappings loom.officialMojangMappings()
+              modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+              modImplementation "maven.modrinth:fabric-api:${project.fabric_version}"
+              modImplementation "maven.modrinth:geckolib:${project.geckolib_version}"
+          }
+
+          java {
+              withSourcesJar()
+              sourceCompatibility = JavaVersion.VERSION_21
+              targetCompatibility = JavaVersion.VERSION_21
+          }
+
+          jar {
+              from("LICENSE") {
+                  rename { "${it}_${project.base.archivesName.get()}" }
+              }
+          }
           EOF
 
-          # 5. Tự động vá các class Java sang chuẩn API 1.21.11
-          find src/main/java -name "*.java" -exec sed -i \
-            -e 's/net\.minecraft\.world\.item\.ArmorMaterials;/net.minecraft.world.item.equipment.ArmorMaterials;/g' \
-            -e 's/net\.minecraft\.world\.item\.ArmorMaterial;/net.minecraft.world.item.equipment.ArmorMaterial;/g' \
-            -e 's/Holder<ArmorMaterial>/ArmorMaterial/g' \
-            -e 's/<T extends LivingEntity>/<T extends LivingEntity, S extends net.minecraft.client.renderer.entity.state.HumanoidRenderState>/g' \
-            -e 's/HumanoidModel<T>/HumanoidModel<S>/g' \
-            -e 's/getModelResource(SovietMedalItem animatable)/getModelResource(SovietMedalItem animatable, @org.jetbrains.annotations.Nullable software.bernie.geckolib.renderer.GeoRenderer<SovietMedalItem> renderer)/g' \
-            -e 's/getTextureResource(SovietMedalItem animatable)/getTextureResource(SovietMedalItem animatable, @org.jetbrains.annotations.Nullable software.bernie.geckolib.renderer.GeoRenderer<SovietMedalItem> renderer)/g' {} +
+          # 4. Cập nhật fabric.mod.json lên 1.21.11
+          find src/main/resources -name "fabric.mod.json" -exec sed -i -E 's/"minecraft":\s*"[^"]+"/"minecraft": "~1.21.11"/g' {} +
 
-          # In nội dung các file Java chính ra log để kiểm tra nếu cần
-          head -n 120 src/main/java/com/sovietmedals/**/*.java 2>/dev/null || true
+          # 5. Viết lại sạch sẽ 3 file Java chuẩn API Minecraft 1.21.11 + GeckoLib 5.x
+          mkdir -p src/main/java/com/sovietmedals/item src/main/java/com/sovietmedals/client
 
-      - name: Build Mod JAR
-        run: gradle build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SovietMedals3D-1.21.11-JAR
-          path: build/libs/*-3.0.0.jar
+          cat << 'EOF' > src/main/java/com/sovietmedals/item/ModItems.java
+          package com.sovietmedals.item;
+
+          import com.sovietmedals.SovietMedalsMod;
+          import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+          import net.minecraft.core.Registry;
+          import net.minecraft.core.registries.BuiltInRegistries;
+          import net.minecraft.core.registries.Registries;
+          import net.minecraft.network.chat.Component;
+          import net.minecraft.resources.Identifier;
+          import net.minecraft.resources.ResourceKey;
+          import net.minecraft.world.item.CreativeModeTab;
+          import net.minecraft.world.item.Item;
+          import net.minecraft.world.item.ItemStack;
+          import net.minecraft.world.item.equipment.ArmorMaterials;
+
+          import java.util.function.
