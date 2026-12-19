@@ -1,44 +1,41 @@
-name: Build Soviet Medals 3D (1.21.11)
-on: [push, workflow_dispatch]
+plugins {
+    id 'fabric-loom' version '1.14-SNAPSHOT'
+    id 'maven-publish'
+}
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+version = project.mod_version
+group = project.maven_group
 
-      - uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
+base {
+    archivesName = project.archives_base_name
+}
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.14.2'
+repositories {
+    maven {
+        name = 'GeckoLib'
+        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
+        content {
+            includeGroup("software.bernie.geckolib")
+        }
+    }
+}
 
-      - name: Prepare 1.21.11 Project
-        run: |
-          if [ -d "soviet_medals_mod_v3" ]; then cp -r soviet_medals_mod_v3/* .; fi
-          MC="1.21.11"
-          LD=$(curl -sL "https://meta.fabricmc.net/v2/versions/loader" | python3 -c "import sys,json;print(json.load(sys.stdin)[0]['version'])")
-          FA=$(curl -sL "https://api.modrinth.com/v2/project/fabric-api/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%221.21.11%22%5D" | python3 -c "import sys,json;print(json.load(sys.stdin)[0]['version_number'])")
-          GK=$(curl -sL "https://api.modrinth.com/v2/project/geckolib/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%221.21.11%22%5D" | python3 -c "import sys,json;print(json.load(sys.stdin)[0]['version_number'])")
-          printf "org.gradle.jvmargs=-Xmx3G\nminecraft_version=$MC\nloader_version=$LD\nfabric_version=$FA\ngeckolib_version=$GK\nmod_version=3.0.0\nmaven_group=com.sovietmedals\narchives_base_name=sovietmedals-3d-1k\n" > gradle.properties
-          printf "pluginManagement{repositories{maven{url='https://maven.fabricmc.net/'};mavenCentral();gradlePluginPortal()}}\n" > settings.gradle
-          printf "plugins{id 'fabric-loom' version '1.14-SNAPSHOT'}\nversion=project.mod_version\ngroup=project.maven_group\nbase{archivesName=project.archives_base_name}\nrepositories{maven{url='https://api.modrinth.com/maven'};maven{url='https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'}}\ndependencies{minecraft \"com.mojang:minecraft:\${project.minecraft_version}\";mappings loom.officialMojangMappings();modImplementation \"net.fabricmc:fabric-loader:\${project.loader_version}\";modImplementation \"maven.modrinth:fabric-api:\${project.fabric_version}\";modImplementation \"maven.modrinth:geckolib:\${project.geckolib_version}\"}\njava{sourceCompatibility=JavaVersion.VERSION_21;targetCompatibility=JavaVersion.VERSION_21}\n" > build.gradle
-          find src/main/resources -name "fabric.mod.json" -exec sed -i -E 's/"minecraft":\s*"[^"]+"/"minecraft": "~1.21.11"/g' {} +
-          mkdir -p src/main/java/com/sovietmedals/item src/main/java/com/sovietmedals/client
-          printf 'package com.sovietmedals.item;\nimport com.sovietmedals.SovietMedalsMod;\nimport net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;\nimport net.minecraft.core.Registry;\nimport net.minecraft.core.registries.BuiltInRegistries;\nimport net.minecraft.core.registries.Registries;\nimport net.minecraft.network.chat.Component;\nimport net.minecraft.resources.Identifier;\nimport net.minecraft.resources.ResourceKey;\nimport net.minecraft.world.item.CreativeModeTab;\nimport net.minecraft.world.item.Item;\nimport net.minecraft.world.item.ItemStack;\nimport net.minecraft.world.item.equipment.ArmorMaterials;\nimport java.util.function.Function;\npublic class ModItems {\npublic static final Item ORDER_RED_BANNER = register("order_red_banner", p -> new SovietMedalItem("order_red_banner", ArmorMaterials.IRON, p));\npublic static final Item ORDER_GLORY_1 = register("order_glory_1", p -> new SovietMedalItem("order_glory_1", ArmorMaterials.GOLD, p));\npublic static final Item ORDER_GLORY_2 = register("order_glory_2", p -> new SovietMedalItem("order_glory_2", ArmorMaterials.IRON, p));\npublic static final Item ORDER_GLORY_3 = register("order_glory_3", p -> new SovietMedalItem("order_glory_3", ArmorMaterials.IRON, p));\npublic static final Item MEDAL_COURAGE = register("medal_courage", p -> new SovietMedalItem("medal_courage", ArmorMaterials.IRON, p));\npublic static final Item ORDER_RED_STAR = register("order_red_star", p -> new SovietMedalItem("order_red_star", ArmorMaterials.DIAMOND, p));\npublic static final CreativeModeTab SOVIET_MEDALS_TAB = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, Identifier.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, "medals_tab"), FabricItemGroup.builder().title(Component.translatable("itemGroup.sovietmedals.medals_tab")).icon(() -> new ItemStack(ORDER_RED_STAR)).displayItems((c, e) -> { e.accept(ORDER_RED_BANNER); e.accept(ORDER_GLORY_1); e.accept(ORDER_GLORY_2); e.accept(ORDER_GLORY_3); e.accept(MEDAL_COURAGE); e.accept(ORDER_RED_STAR); }).build());\nprivate static Item register(String n, Function<Item.Properties, Item> f) { Identifier id = Identifier.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, n); ResourceKey<Item> k = ResourceKey.create(Registries.ITEM, id); return Registry.register(BuiltInRegistries.ITEM, k, f.apply(new Item.Properties().setId(k))); }\npublic static void registerModItems() { SovietMedalsMod.LOGGER.info("Registering Soviet Medals..."); }\n}\n' > src/main/java/com/sovietmedals/item/ModItems.java
-          printf 'package com.sovietmedals.item;\nimport com.sovietmedals.client.SovietMedalRenderer;\nimport net.minecraft.client.model.HumanoidModel;\nimport net.minecraft.client.renderer.entity.state.HumanoidRenderState;\nimport net.minecraft.world.entity.EquipmentSlot;\nimport net.minecraft.world.item.Item;\nimport net.minecraft.world.item.ItemStack;\nimport net.minecraft.world.item.equipment.ArmorMaterial;\nimport net.minecraft.world.item.equipment.ArmorType;\nimport org.jetbrains.annotations.Nullable;\nimport software.bernie.geckolib.animatable.GeoItem;\nimport software.bernie.geckolib.animatable.client.GeoRenderProvider;\nimport software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;\nimport software.bernie.geckolib.animatable.manager.AnimatableManager;\nimport software.bernie.geckolib.renderer.base.GeoRenderState;\nimport software.bernie.geckolib.util.GeckoLibUtil;\nimport java.util.function.Consumer;\npublic class SovietMedalItem extends Item implements GeoItem {\nprivate final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);\nprivate final String medalId;\npublic SovietMedalItem(String medalId, ArmorMaterial material, Properties properties) { super(properties.humanoidArmor(material, ArmorType.CHESTPLATE).stacksTo(1)); this.medalId = medalId; }\npublic String getMedalId() { return this.medalId; }\n@Override public void createGeoRenderer(Consumer<GeoRenderProvider> consumer) { consumer.accept(new GeoRenderProvider() { private SovietMedalRenderer<?> renderer; @Override public <E extends HumanoidRenderState & GeoRenderState> @Nullable HumanoidModel<E> getGeoArmorRenderer(@Nullable E renderState, ItemStack itemStack, EquipmentSlot equipmentSlot, EquipmentSlot originalSlot, HumanoidModel<E> originalModel) { if (this.renderer == null) this.renderer = new SovietMedalRenderer<>(medalId); return (HumanoidModel<E>) this.renderer; } }); }\n@Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {}\n@Override public AnimatableInstanceCache getAnimatableInstanceCache() { return this.cache; }\n}\n' > src/main/java/com/sovietmedals/item/SovietMedalItem.java
-          printf 'package com.sovietmedals.client;\nimport com.sovietmedals.SovietMedalsMod;\nimport com.sovietmedals.item.SovietMedalItem;\nimport net.minecraft.client.renderer.entity.state.HumanoidRenderState;\nimport net.minecraft.resources.Identifier;\nimport software.bernie.geckolib.model.DefaultedItemGeoModel;\nimport software.bernie.geckolib.renderer.GeoArmorRenderer;\nimport software.bernie.geckolib.renderer.base.GeoRenderState;\npublic class SovietMedalRenderer<R extends HumanoidRenderState & GeoRenderState> extends GeoArmorRenderer<SovietMedalItem, R> {\npublic SovietMedalRenderer(String medalId) { super(new DefaultedItemGeoModel<>(Identifier.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, medalId)) { @Override public Identifier getModelResource(GeoRenderState renderState) { return Identifier.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, "geo/" + medalId + ".geo.json"); } @Override public Identifier getTextureResource(GeoRenderState renderState) { return Identifier.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, "textures/armor/" + medalId + ".png"); } }); }\n}\n' > src/main/java/com/sovietmedals/client/SovietMedalRenderer.java
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modImplementation "software.bernie.geckolib:geckolib-fabric-${project.minecraft_version}:${project.geckolib_version}"
+}
 
-      - name: Build Mod JAR
-        run: gradle build
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
 
-      - name: Upload Mod Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: SovietMedals3D-1.21.11-JAR
-          path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
+jar {
+    from("LICENSE") {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+}
