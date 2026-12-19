@@ -1,0 +1,10 @@
+HƯỚNG DẪN BUILD MOD HUÂN CHƯƠNG LIÊN XÔ 3D - BẢN 1K (V3)
+==========================================================
+Bản V3 này sử dụng texture 1024x1024 (1K) cắt trực tiếp từ ảnh thật của bạn
+và ánh xạ thẳng lên model 3D GeckoLib (không dùng pixel art vanilla).
+
+CÁCH XUẤT FILE .JAR (3 BƯỚC):
+1. Cài Java JDK 21 và mở phần mềm IntelliJ IDEA (bản Community miễn phí).
+2. Chọn Open -> chọn file `build.gradle` trong thư mục `soviet_medals_mod_v3`.
+3. Đợi tải thư viện xong -> mở tab Gradle bên phải -> Tasks -> build -> nhấn đúp `build`.
+   File `.jar` hoàn chỉnh sẽ xuất ra ở: `build/libs/sovietmedals-3d-1k-3.0.0.jar`.

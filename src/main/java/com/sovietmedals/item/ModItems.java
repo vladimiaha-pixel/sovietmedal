@@ -6,12 +6,12 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ArmorMaterials;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.equipment.ArmorMaterials;
 
 import java.util.function.Function;
 
@@ -31,7 +31,7 @@ public class ModItems {
 
     public static final CreativeModeTab SOVIET_MEDALS_TAB = Registry.register(
             BuiltInRegistries.CREATIVE_MODE_TAB,
-            ResourceLocation.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, "medals_tab"),
+            Identifier.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, "medals_tab"),
             FabricItemGroup.builder()
                     .title(Component.translatable("itemGroup.sovietmedals.medals_tab"))
                     .icon(() -> new ItemStack(ORDER_RED_STAR))
@@ -47,12 +47,12 @@ public class ModItems {
     );
 
     private static Item register(String name, Function<Item.Properties, Item> factory) {
-        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, name);
+        Identifier id = Identifier.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, name);
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
         return Registry.register(BuiltInRegistries.ITEM, key, factory.apply(new Item.Properties().setId(key)));
     }
 
     public static void registerModItems() {
-        SovietMedalsMod.LOGGER.info("Registering Soviet Medals 3D 1K...");
+        SovietMedalsMod.LOGGER.info("Registering Soviet Medals 3D 1K for 1.21.11...");
     }
 }
