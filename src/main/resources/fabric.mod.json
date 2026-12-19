@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "sovietmedals",
+  "version": "3.0.0",
+  "name": "Soviet Medals 3D 1K Ultra",
+  "description": "1K Photo-Realistic 3D Soviet Union Orders and Medals worn on the chestplate slot.",
+  "authors": [
+    "ComradeModder"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.sovietmedals.SovietMedalsMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21",
+    "java": ">=21",
+    "fabric-api": "*",
+    "geckolib": ">=4.7"
+  }
+}
