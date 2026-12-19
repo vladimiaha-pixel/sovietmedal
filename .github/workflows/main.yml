@@ -22,7 +22,6 @@ jobs:
             cp -r soviet_medals_mod_v3/* .
           fi
 
-          # 1. Lấy tự động phiên bản mới nhất tương thích 1.21.11
           MC_VER="1.21.11"
           LOADER_VER=$(curl -sL "https://meta.fabricmc.net/v2/versions/loader" | python3 -c "import sys, json; print(json.load(sys.stdin)[0]['version'])")
           FAPI_VER=$(curl -sL "https://api.modrinth.com/v2/project/fabric-api/version?loaders=\%5B\%22fabric\%22\%5D&game_versions=\%5B\%22${MC_VER}%22%5D" | python3 -c "import sys, json; print(json.load(sys.stdin)[0]['version_number'])")
@@ -30,7 +29,6 @@ jobs:
 
           echo "Resolved 1.21.11 versions -> Loader: $LOADER_VER | FAPI: $FAPI_VER \vert{} GeckoLib:$GECKO_VER"
 
-          # 2. Ghi sạch gradle.properties
           cat << EOF > gradle.properties
           org.gradle.jvmargs=-Xmx3G
           minecraft_version=${MC_VER}
@@ -42,7 +40,6 @@ jobs:
           archives_base_name=sovietmedals-3d-1k
           EOF
 
-          # 3. Ghi sạch settings.gradle & build.gradle với fabric-loom 1.14-SNAPSHOT (hỗ trợ 1.21.11)
           cat << 'EOF' > settings.gradle
           pluginManagement {
               repositories {
@@ -109,10 +106,8 @@ jobs:
           }
           EOF
 
-          # 4. Cập nhật fabric.mod.json lên 1.21.11
           find src/main/resources -name "fabric.mod.json" -exec sed -i -E 's/"minecraft":\s*"[^"]+"/"minecraft": "~1.21.11"/g' {} +
 
-          # 5. Viết lại sạch sẽ 3 file Java chuẩn API Minecraft 1.21.11 + GeckoLib 5.x
           mkdir -p src/main/java/com/sovietmedals/item src/main/java/com/sovietmedals/client
 
           cat << 'EOF' > src/main/java/com/sovietmedals/item/ModItems.java
@@ -131,4 +126,68 @@ jobs:
           import net.minecraft.world.item.ItemStack;
           import net.minecraft.world.item.equipment.ArmorMaterials;
 
-          import java.util.function.
+          import java.util.function.Function;
+
+          public class ModItems {
+              public static final Item ORDER_RED_BANNER = register("order_red_banner",
+                      props -> new SovietMedalItem("order_red_banner", ArmorMaterials.IRON, props));
+              public static final Item ORDER_GLORY_1 = register("order_glory_1",
+                      props -> new SovietMedalItem("order_glory_1", ArmorMaterials.GOLD, props));
+              public static final Item ORDER_GLORY_2 = register("order_glory_2",
+                      props -> new SovietMedalItem("order_glory_2", ArmorMaterials.IRON, props));
+              public static final Item ORDER_GLORY_3 = register("order_glory_3",
+                      props -> new SovietMedalItem("order_glory_3", ArmorMaterials.IRON, props));
+              public static final Item MEDAL_COURAGE = register("medal_courage",
+                      props -> new SovietMedalItem("medal_courage", ArmorMaterials.IRON, props));
+              public static final Item ORDER_RED_STAR = register("order_red_star",
+                      props -> new SovietMedalItem("order_red_star", ArmorMaterials.DIAMOND, props));
+
+              public static final CreativeModeTab SOVIET_MEDALS_TAB = Registry.register(
+                      BuiltInRegistries.CREATIVE_MODE_TAB,
+                      Identifier.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, "medals_tab"),
+                      FabricItemGroup.builder()
+                              .title(Component.translatable("itemGroup.sovietmedals.medals_tab"))
+                              .icon(() -> new ItemStack(ORDER_RED_STAR))
+                              .displayItems((context, entries) -> {
+                                  entries.accept(ORDER_RED_BANNER);
+                                  entries.accept(ORDER_GLORY_1);
+                                  entries.accept(ORDER_GLORY_2);
+                                  entries.accept(ORDER_GLORY_3);
+                                  entries.accept(MEDAL_COURAGE);
+                                  entries.accept(ORDER_RED_STAR);
+                              })
+                              .build()
+              );
+
+              private static Item register(String name, Function<Item.Properties, Item> factory) {
+                  Identifier id = Identifier.fromNamespaceAndPath(SovietMedalsMod.MOD_ID, name);
+                  ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
+                  return Registry.register(BuiltInRegistries.ITEM, key, factory.apply(new Item.Properties().setId(key)));
+              }
+
+              public static void registerModItems() {
+                  SovietMedalsMod.LOGGER.info("Registering Soviet Medals 3D 1K for 1.21.11...");
+              }
+          }
+          EOF
+
+          cat << 'EOF' > src/main/java/com/sovietmedals/item/SovietMedalItem.java
+          package com.sovietmedals.item;
+
+          import com.sovietmedals.client.SovietMedalRenderer;
+          import net.minecraft.client.model.HumanoidModel;
+          import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+          import net.minecraft.world.entity.EquipmentSlot;
+          import net.minecraft.world.item.Item;
+          import net.minecraft.world.item.ItemStack;
+          import net.minecraft.world.item.equipment.ArmorMaterial;
+          import net.minecraft.world.item.equipment.ArmorType;
+          import org.jetbrains.annotations.Nullable;
+          import software.bernie.geckolib.animatable.GeoItem;
+          import software.bernie.geckolib.animatable.client.GeoRenderProvider;
+          import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+          import software.bernie.geckolib.animatable.manager.AnimatableManager;
+          import software.bernie.geckolib.renderer.base.GeoRenderState;
+          import software.bernie.geckolib.util.GeckoLibUtil;
+
+          import java.util.
