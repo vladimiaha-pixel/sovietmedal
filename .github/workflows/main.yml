@@ -17,10 +17,15 @@ jobs:
           if [ -d "soviet_medals_mod_v3" ]; then
             cp -r soviet_medals_mod_v3/* .
           fi
-          GECKO_VER=$(curl -fsSL https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/software/bernie/geckolib/geckolib-fabric-1.21.4/maven-metadata.xml | grep -oP '(?<=<version>)4\.7\.[^<]+(?=</version>)' | tail -n 1)
-          [ -z "$GECKO_VER" ] && GECKO_VER="4.7.5.1"
-          echo "Using GeckoLib version: $GECKO_VER"
-          sed -i "s/4\.7\.[0-9.+]*/$GECKO_VER/g" build.gradle gradle.properties 2>/dev/null || true
+          GECKO_VER=$(curl -sL https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/software/bernie/geckolib/geckolib-fabric-1.21.4/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+(?=</version>)' | tail -n 1)
+          if [ -n "$GECKO_VER" ]; then
+            echo "Found Cloudsmith GeckoLib: $GECKO_VER"
+            sed -i "s/4\.7\.[0-9.+]*/$GECKO_VER/g" build.gradle gradle.properties 2>/dev/null || true
+          else
+            MODRINTH_VER=$(curl -sL 'https://api.modrinth.com/v2/project/geckolib/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%221.21.4%22%5D' | grep -oP '"version_number"\s*:\s*"\K[^"]+' | head -n 1)
+            echo "Found Modrinth GeckoLib: $MODRINTH_VER"
+            sed -i "s/software\.bernie\.geckolib:geckolib-fabric-1\.21\.4:[^\"']*/maven.modrinth:geckolib:$MODRINTH_VER/g" build.gradle 2>/dev/null || true
+          fi
           cat << 'EOF' > settings.gradle
           pluginManagement {
               repositories {
@@ -44,7 +49,14 @@ jobs:
                       includeGroup "software.bernie.geckolib"
                   }
               }
-              maven { url = 'https://api.modrinth.com/maven' }
+              exclusiveContent {
+                  forRepository {
+                      maven { url = 'https://api.modrinth.com/maven' }
+                  }
+                  filter {
+                      includeGroup "maven.modrinth"
+                  }
+              }
           }
           EOF
       - name: Build Mod JAR
