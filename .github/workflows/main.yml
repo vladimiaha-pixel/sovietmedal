@@ -12,12 +12,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12'
-      - name: Fix project path, settings and GeckoLib version
+      - name: Fix project path, settings and GeckoLib repo
         run: |
           if [ -d "soviet_medals_mod_v3" ]; then
             cp -r soviet_medals_mod_v3/* .
           fi
-          sed -i 's/4\.7\.3/4.7.+/g' build.gradle gradle.properties 2>/dev/null || true
+          GECKO_VER=$(curl -fsSL https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/software/bernie/geckolib/geckolib-fabric-1.21.4/maven-metadata.xml | grep -oP '(?<=<version>)4\.7\.[^<]+(?=</version>)' | tail -n 1)
+          [ -z "$GECKO_VER" ] && GECKO_VER="4.7.5.1"
+          echo "Using GeckoLib version: $GECKO_VER"
+          sed -i "s/4\.7\.[0-9.+]*/$GECKO_VER/g" build.gradle gradle.properties 2>/dev/null || true
           cat << 'EOF' > settings.gradle
           pluginManagement {
               repositories {
@@ -33,7 +36,14 @@ jobs:
           cat << 'EOF' >> build.gradle
 
           repositories {
-              maven { url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
+              exclusiveContent {
+                  forRepository {
+                      maven { url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
+                  }
+                  filter {
+                      includeGroup "software.bernie.geckolib"
+                  }
+              }
               maven { url = 'https://api.modrinth.com/maven' }
           }
           EOF
